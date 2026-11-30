@@ -1,0 +1,31 @@
+{
+  "name": "ershiyi",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "二到四人联机「21 点」（Blackjack）",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.6"
+  },
+  "scripts": {
+    "test": "npm run test:rules && npm run test:server",
+    "test:rules": "node --test \"packages/rules/test/*.test.ts\"",
+    "test:server": "node --test \"packages/server/test/*.test.ts\"",
+    "test:watch": "node --test --watch \"packages/rules/test/*.test.ts\"",
+    "play": "node packages/rules/cli/play.ts",
+    "soak": "node packages/rules/cli/sim.ts",
+    "build": "npm run build -w @ershiyi/web",
+    "start": "node packages/server/src/index.ts",
+    "dev:server": "npm run dev -w @ershiyi/server",
+    "dev:web": "npm run dev -w @ershiyi/web",
+    "e2e": "node packages/server/test/e2e.ts",
+    "typecheck": "tsc --noEmit -p packages/rules/tsconfig.json && tsc --noEmit -p packages/server/tsconfig.json && tsc --noEmit -p packages/web/tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "typescript": "^5.9.3"
+  }
+}

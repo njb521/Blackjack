@@ -1,0 +1,17 @@
+{
+  "name": "@ershiyi/rules",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "21 点规则引擎：牌靴、点数、状态机、结算、AI（纯函数，无 IO、无框架依赖）",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "typescript": "^5.9.3"
+  }
+}
