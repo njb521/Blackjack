@@ -24,6 +24,7 @@ import {
   MAX_SEATS,
   Table,
   basicStrategy,
+  clampSeats,
   isBlackjack,
   mulberry32,
   sanitizeRules,
@@ -78,10 +79,13 @@ interface InsuranceMsg {
 }
 
 export class ErshiyiRoom extends Room {
+  /** 默认 4 座；onCreate 里按建房参数改成 2（单挑）或 4 */
   override maxClients = MAX_SEATS;
   override autoDispose = false;
 
   private table!: Table;
+  /** 这张桌子实际有几个座位（2 = 单挑，4 = 标准），四个并行数组的长度都按它来 */
+  private seatCount = MAX_SEATS;
   private roomCode = '';
   /** 每个座位坐着的账号；AI 与空位为 null */
   private seatUsers: (SeatUser | null)[] = [];
@@ -107,15 +111,18 @@ export class ErshiyiRoom extends Room {
       typeof options.code === 'string' && /^\d{6}$/.test(options.code) ? options.code : randomCode();
     this.practice = options.solo === true;
     this.aiFill = this.practice || options.aiFill === true;
+    // 单挑桌：只开 2 个座位。座位数是建桌属性，不随房规变
+    this.seatCount = clampSeats(options.seats ?? MAX_SEATS);
+    this.maxClients = this.seatCount;
 
     const rules: GameRules = sanitizeRules(options.rules);
     // 种子只用于牌靴：同一个种子的牌序可复现，出问题能重放
     const seed = Math.floor(Math.random() * 2 ** 31);
-    this.table = new Table({ rules, rng: mulberry32(seed) });
-    this.seatUsers = Array.from({ length: MAX_SEATS }, () => null);
-    this.seatClients = Array.from({ length: MAX_SEATS }, () => null);
-    this.seatNames = Array.from({ length: MAX_SEATS }, () => '空位');
-    this.bots = Array.from({ length: MAX_SEATS }, () => false);
+    this.table = new Table({ rules, rng: mulberry32(seed), maxSeats: this.seatCount });
+    this.seatUsers = Array.from({ length: this.seatCount }, () => null);
+    this.seatClients = Array.from({ length: this.seatCount }, () => null);
+    this.seatNames = Array.from({ length: this.seatCount }, () => '空位');
+    this.bots = Array.from({ length: this.seatCount }, () => false);
 
     this.onMessage('bet', (client, msg) => this.handleBet(client, msg as BetMsg));
     this.onMessage('ready', (client, msg) => this.handleReady(client, msg as { ready?: boolean }));
@@ -173,7 +180,7 @@ export class ErshiyiRoom extends Room {
     const seat = this.freeSeat(idle);
     if (seat === -1) {
       client.send('error', {
-        msg: this.table.phase === 'waiting' || idle ? `房间满了（${MAX_SEATS} 人）` : '这一轮正在打，等打完再进来',
+        msg: this.table.phase === 'waiting' || idle ? `房间满了（${this.seatCount} 人）` : '这一轮正在打，等打完再进来',
       });
       client.leave();
       return;
@@ -277,7 +284,7 @@ export class ErshiyiRoom extends Room {
   }
 
   private fillBots(humanSeat: number): void {
-    for (let s = 0; s < MAX_SEATS; s++) {
+    for (let s = 0; s < this.seatCount; s++) {
       if (s === humanSeat || this.table.seats[s].name !== null) continue;
       this.seatBot(s);
     }
@@ -558,7 +565,7 @@ export class ErshiyiRoom extends Room {
       client.send('error', { msg: '人都到齐了，直接准备就行' });
       return;
     }
-    for (let s = 0; s < MAX_SEATS; s++) {
+    for (let s = 0; s < this.seatCount; s++) {
       if (this.table.seats[s].name === null) this.seatBot(s);
     }
     this.push('system', '房主', `叫了 ${empties} 个 AI 补位`, seat);
@@ -758,7 +765,7 @@ export class ErshiyiRoom extends Room {
   /** 给每个客户端发它自己的那份视图 */
   private pushAll(): void {
     const shoeLeft = this.table.shoe.cards.length;
-    for (let seat = 0; seat < MAX_SEATS; seat++) {
+    for (let seat = 0; seat < this.seatCount; seat++) {
       const client = this.seatClients[seat];
       if (!client) continue;
       const view: View = buildView(this.table, seat, this.roomCode, {

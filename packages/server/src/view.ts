@@ -82,6 +82,8 @@ export interface View {
   log: LogEntry[];
   /** 空座数量，用于渲染"AI 补位"按钮 */
   emptySeats: number;
+  /** 这张桌子一共几个座位（2 = 单挑，4 = 标准），前端按它排格子 */
+  maxSeats: number;
   /** 破产的人（筹码不够最小注） */
   brokeSeats: number[];
   /** 房主座位（只有房主能改规则 / 叫 AI / 结束牌桌） */
@@ -220,6 +222,7 @@ export function buildView(
     lastRound,
     log: extra.log,
     emptySeats: table.seats.filter((s) => s.name === null).length,
+    maxSeats: table.maxSeats,
     brokeSeats: table.brokePlayers().map((s) => s.seat),
     hostSeat: extra.hostSeat ?? 0,
     isHost: seat === (extra.hostSeat ?? 0),

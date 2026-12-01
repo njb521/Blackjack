@@ -12,7 +12,7 @@ import { DEFAULT_RULES } from '@ershiyi/rules';
 
 interface Props {
   me: Me;
-  onEnter: (code: string, opts?: { aiFill?: boolean; rules?: unknown }) => void;
+  onEnter: (code: string, opts?: { aiFill?: boolean; rules?: unknown; seats?: number }) => void;
   onLogout: () => void;
 }
 
@@ -44,6 +44,7 @@ export function Lobby({ me, onEnter, onLogout }: Props): ReactElement {
   const [tab, setTab] = useState<Tab>('play');
   const [code, setCode] = useState('');
   const [aiFill, setAiFill] = useState(false);
+  const [duel, setDuel] = useState(false);
   const [rules, setRules] = useState(DEFAULT_RULES);
   const [err, setErr] = useState('');
   const [stats, setStats] = useState<Stats>(me.stats);
@@ -94,7 +95,8 @@ export function Lobby({ me, onEnter, onLogout }: Props): ReactElement {
 
   const createRoom = (): void => {
     setErr('');
-    onEnter('', { aiFill, rules }); // 空房号 = 服务端随机开一间
+    // 单挑桌只开 2 个座位；AI 补位照旧可用（一个人也能跟 AI 打单挑）
+    onEnter('', { aiFill, rules, seats: duel ? 2 : 4 });
   };
 
   const joinRoom = async (): Promise<void> => {
@@ -182,6 +184,20 @@ export function Lobby({ me, onEnter, onLogout }: Props): ReactElement {
             </p>
             <div className="switch-row">
               <div>
+                <div>单挑桌</div>
+                <div className="hint">只开 2 个座位，你和一个对手各打各的</div>
+              </div>
+              <button
+                type="button"
+                className={duel ? 'primary' : 'ghost'}
+                style={{ minWidth: 62, padding: '6px 12px', fontSize: 13 }}
+                onClick={() => setDuel((v) => !v)}
+              >
+                {duel ? '开' : '关'}
+              </button>
+            </div>
+            <div className="switch-row">
+              <div>
                 <div>AI 补位</div>
                 <div className="hint">空座自动填 AI，一个人也能开局</div>
               </div>
@@ -196,11 +212,12 @@ export function Lobby({ me, onEnter, onLogout }: Props): ReactElement {
             </div>
             <div className="row" style={{ gap: 8, marginTop: 14 }}>
               <button className="primary" style={{ flex: 1 }} onClick={createRoom}>
-                开一间新桌
+                开一间{duel ? '单挑桌' : '新桌'}
               </button>
             </div>
             <p className="hint" style={{ marginBottom: 0 }}>
-              当前房规：{rules.decks} 副牌 · {rules.blackjackPayout === 1.5 ? '3:2' : rules.blackjackPayout === 2 ? '2:1' : '6:5'} 赔率 ·{' '}
+              {duel ? '单挑桌' : '标准桌'}：{duel ? 2 : 4} 个座位 · {rules.decks} 副牌 ·{' '}
+              {rules.blackjackPayout === 1.5 ? '3:2' : rules.blackjackPayout === 2 ? '2:1' : '6:5'} 赔率 ·{' '}
               {rules.dealerHitsSoft17 ? '庄家软 17 要牌' : '庄家软 17 停'} · 初始 {rules.startChips} 筹码
             </p>
           </div>

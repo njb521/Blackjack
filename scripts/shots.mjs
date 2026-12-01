@@ -121,6 +121,16 @@ const waitFor = async (expr, ms = 15000) => {
   }
   return false;
 };
+/** 大厅里的开关行：按行内文字找按钮，别用 click('开') —— 那会命中一堆按钮 */
+const toggle = (label) =>
+  ev(`(() => {
+    const row = [...document.querySelectorAll('.switch-row')].find(r => r.textContent.includes(${JSON.stringify(label)}));
+    if (!row) return 'no-row';
+    const b = row.querySelector('button');
+    if (!b) return 'no-btn';
+    b.click();
+    return 'ok';
+  })()`);
 
 await send('Runtime.enable');
 await send('Page.enable');
@@ -140,7 +150,7 @@ await boot('阿良');
 await shot('01-lobby');
 
 // ── 2. 开桌：打开 AI 补位，建一间新房 ──
-await click('开');              // AI 补位拨到开
+await toggle('AI 补位');
 await sleep(200);
 await click('开一间新桌');
 await waitFor(`location.pathname !== '/' || document.body.innerText.includes('房号')`, 12000);
@@ -223,6 +233,40 @@ await waitFor(`[...document.querySelectorAll('button')].some(b=>b.textContent.tr
 await click('开局');
 await sleep(1400);
 await shot('08-desktop-table');
+
+// ── 8. 单挑桌：2 个座位 ──
+await ev(`(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === '离开'); if (b) b.click(); })()`);
+await sleep(800);
+await ev(`sessionStorage.clear()`);
+await send('Page.navigate', { url: `${BASE}/` });
+await sleep(1600);
+await toggle('单挑桌');
+await sleep(200);
+await click('开一间单挑桌');
+await waitFor(`document.body.innerText.includes('单挑')`, 12000);
+await sleep(1400);
+await shot('09-duel-empty');
+
+await click('AI 补位');
+await sleep(1200);
+await click('100');
+await sleep(400);
+await click('准备');
+await sleep(700);
+await waitFor(`[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='开局' && !b.disabled)`, 8000);
+await click('开局');
+await waitFor(
+  `[...document.querySelectorAll('button')].some(b=>['要牌','停牌'].includes(b.textContent.trim()) && !b.disabled)`,
+  25000,
+);
+await sleep(400);
+await shot('10-duel-playing');
+
+// 顺手拍一张手机上的单挑桌（两个座位在小屏上也要并排，不能挤成一条）
+await viewport(MOBILE);
+await sleep(600);
+await shot('11-duel-mobile');
+
 await viewport(MOBILE);
 
 console.log('\n截图完成');

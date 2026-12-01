@@ -125,9 +125,13 @@ async function main(): Promise<void> {
 
   try {
     await runChecks();
+    await runDuelChecks();
   } finally {
     if (spawned) spawned.kill();
   }
+
+  console.log(`\n${failures === 0 ? '全部通过' : `${failures} 条失败`}\n`);
+  process.exit(failures === 0 ? 0 : 1);
 }
 
 async function runChecks(): Promise<void> {
@@ -295,9 +299,91 @@ async function runChecks(): Promise<void> {
 
   pa.room.leave();
   pb.room.leave();
+}
 
-  console.log(`\n${failures === 0 ? '全部通过' : `${failures} 条失败`}\n`);
-  process.exit(failures === 0 ? 0 : 1);
+/** 单挑桌：座位上限是 2，第三个人进不来，两个人能正常打完一局 */
+async function runDuelChecks(): Promise<void> {
+  const suffix = String((Date.now() + 7) % 100000);
+  const a = await register(`duel_a_${suffix}`);
+  const b = await register(`duel_b_${suffix}`);
+  const c = await register(`duel_c_${suffix}`);
+  console.log(`\n[9] 单挑桌（账号 ${a.username} / ${b.username}）`);
+
+  const code = String(1 + Math.floor(Math.random() * 9)) + String(Math.floor(Math.random() * 100000)).padStart(5, '0');
+  const clientA = new Client(WS, { headers: { cookie: a.cookie } });
+  const roomA = await clientA.create('ershiyi', { code, seats: 2 });
+  const pa: Player = { room: roomA, view: null, send: (t, p = {}) => roomA.send(t, p) };
+  roomA.onMessage('view', (v: View) => {
+    pa.view = v;
+  });
+  roomA.onMessage('error', (e: { msg: string }) => console.error(`  ! A: ${e.msg}`));
+
+  await waitFor(pa, (v) => v.roomCode.length === 6);
+  check(pa.view!.maxSeats === 2, `单挑桌座位上限是 2（服务端给的是 ${pa.view!.maxSeats}）`);
+  check(pa.view!.emptySeats === 1, '一个人坐下后只剩 1 个空位');
+
+  const pb = await join(b, code);
+  await waitFor(pb, (v) => v.seats.length === 2);
+  check(pb.view!.maxSeats === 2, '第二个人看到的也是单挑桌');
+  check(pa.view!.emptySeats === 0, '坐满两个人后没有空位了');
+
+  // 第三个人：满员的房间要按 roomId 直连才测得出拒绝。
+  // 不能用 joinOrCreate —— 它找不到可坐的房时会另开一间同房号的新房，第三个人就进去了。
+  let thirdRejected = false;
+  let thirdWhy = '';
+  try {
+    const c3 = new Client(WS, { headers: { cookie: c.cookie } });
+    const r3 = await c3.joinById(roomA.roomId, { code });
+    r3.leave();
+  } catch (e) {
+    thirdRejected = true;
+    thirdWhy = (e as Error).message.trim();
+  }
+  check(thirdRejected, `第三个人进不了单挑桌${thirdWhy ? `（${thirdWhy}）` : ''}`);
+
+  // 两个人下注、发牌、打完 —— 座位少了以后推进器也不能卡住
+  await waitFor(pa, (v) => v.phase === 'betting');
+  for (const p of [pa, pb]) {
+    p.send('bet', { bet: 20 });
+    p.send('ready', { ready: true });
+  }
+  await waitFor(pa, (v) => v.canDeal);
+  pa.send('deal');
+  await waitFor(pa, (v) => v.phase !== 'betting' && v.phase !== 'dealing');
+
+  const deadline = Date.now() + 30_000;
+  for (const p of [pa, pb]) {
+    void (async () => {
+      while (Date.now() < deadline) {
+        const v = p.view;
+        if (!v) {
+          await sleep(80);
+          continue;
+        }
+        if (v.phase === 'settle') return;
+        if (v.turn && v.turn.seat === v.you && v.myActions.includes('stand')) {
+          p.send('act', { hand: v.turn.hand, action: 'stand' });
+          await sleep(120);
+          continue;
+        }
+        if (v.canInsurance) {
+          p.send('insurance', { take: false });
+          await sleep(120);
+          continue;
+        }
+        await sleep(80);
+      }
+    })();
+  }
+  await waitFor(pa, (v) => v.phase === 'settle', 35_000);
+  check(pa.view!.lastRound!.seats.length === 2, '单挑桌两个人都有结算');
+  check(pa.view!.lastRound!.dealerCards.length >= 2, '庄家暗牌照样翻开了');
+
+  // 下一轮还能继续开（座位数不会因为切轮次而变）
+  await waitFor(pa, (v) => v.canNext || v.phase === 'betting');
+  check(pa.view!.maxSeats === 2, '打完一轮座位数还是 2');
+  pa.room.leave();
+  pb.room.leave();
 }
 
 main().catch((e) => {

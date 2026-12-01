@@ -23,6 +23,8 @@ export interface JoinOptions {
   solo?: boolean;
   aiFill?: boolean;
   rules?: unknown;
+  /** 座位数：2 = 单挑，4 = 标准桌（省略按服务端默认 4） */
+  seats?: number;
 }
 
 /** 房号：6 位数字，首位不为 0（方便口头报数，也不会被当成数字截断） */
@@ -62,7 +64,7 @@ export class Conn {
    * 用 create 而不是 joinOrCreate：万一同一个号已经被占了，create 会报错，
    * 换一个号重试就行 —— 而 joinOrCreate 会安静地把你塞进别人的房间。
    */
-  async create(opts: { aiFill?: boolean; rules?: unknown }, h: Handlers): Promise<void> {
+  async create(opts: { aiFill?: boolean; rules?: unknown; seats?: number }, h: Handlers): Promise<void> {
     let lastErr: unknown = null;
     for (let i = 0; i < 6; i++) {
       const code = randomCode();

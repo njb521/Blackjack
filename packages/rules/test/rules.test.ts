@@ -11,10 +11,14 @@ import assert from 'node:assert/strict';
 
 import {
   DEFAULT_RULES,
+  DUEL_SEATS,
+  MAX_SEATS,
+  MIN_SEATS,
   type GameRules,
   Table,
   basicStrategy,
   c,
+  clampSeats,
   handValue,
   isBlackjack,
   legalActions,
@@ -487,6 +491,74 @@ test('下一轮清空状态并回到下注阶段', () => {
 test('牌局进行中不能离座', () => {
   const t = tableWith(['S10', 'HK', 'S9', 'H7'], {}, 1);
   assert.throws(() => t.vacate(0), /进行中/);
+});
+
+// ── 座位数：标准桌 4、单挑桌 2 ─────────────────────────
+
+test('座位数夹到 1..4，没给就是标准桌', () => {
+  assert.equal(clampSeats(undefined), MAX_SEATS);
+  assert.equal(clampSeats(null), MAX_SEATS);
+  assert.equal(clampSeats('abc'), MAX_SEATS);
+  assert.equal(clampSeats(NaN), MAX_SEATS);
+  assert.equal(clampSeats(DUEL_SEATS), 2);
+  assert.equal(clampSeats(4), 4);
+  assert.equal(clampSeats(9), MAX_SEATS, '再多也不能超过标准桌');
+  assert.equal(clampSeats(0), MIN_SEATS, '至少要能坐一个人');
+  assert.equal(clampSeats(-3), MIN_SEATS);
+  assert.equal(clampSeats(2.7), 2, '小数向下取整');
+});
+
+test('单挑桌只有两个座位，第三个人坐不进来', () => {
+  const t = new Table({ rules: R(), rng: mulberry32(7), maxSeats: DUEL_SEATS });
+  assert.equal(t.maxSeats, 2);
+  assert.equal(t.seats.length, 2);
+  assert.equal(t.freeSeat(), 0);
+
+  t.sit(0, 'A', 1000);
+  t.sit(1, 'B', 1000);
+  assert.equal(t.freeSeat(), null, '两个位子都坐了人就没了');
+  assert.throws(() => t.sit(2, 'C', 1000), /超出范围/);
+  assert.deepEqual(
+    t.seated().map((s) => s.name),
+    ['A', 'B'],
+  );
+});
+
+test('单挑桌能正常发牌打完一轮', () => {
+  // 发牌顺序：P0 第一张 → P1 第一张 → 庄家明牌 → P0 第二张 → P1 第二张 → 庄家暗牌
+  // P0: 10+8=18，P1: 9+7=16，庄家: 10+7=17（停牌，不补）
+  const rules = R();
+  const t = new Table({ rules, rng: mulberry32(3), maxSeats: DUEL_SEATS });
+  for (const i of [0, 1]) {
+    t.sit(i, `P${i}`, 1000);
+    t.setBet(i, 100);
+    t.readyUp(i);
+  }
+  t.shoe = shoeFrom(['S10', 'H9', 'HK', 'S8', 'H7', 'D7'].map(c));
+  t.deal();
+  assert.equal(t.phase, 'playing');
+  assert.equal(t.seats.length, 2);
+  assert.equal(handValue(t.seats[0].hands[0].cards).total, 18);
+  assert.equal(handValue(t.seats[1].hands[0].cards).total, 16);
+  assert.equal(handValue(t.dealerCards).total, 17);
+
+  // 出牌顺序仍然按座位号，两个人轮流
+  assert.deepEqual(t.turn(), { seat: 0, hand: 0 });
+  t.act(0, 0, 'stand');
+  assert.deepEqual(t.turn(), { seat: 1, hand: 0 });
+  t.act(1, 0, 'stand');
+
+  assert.equal(t.phase, 'dealer');
+  assert.equal(t.dealerStep(), false, '庄家 17 停');
+  t.finishDealer();
+
+  assert.equal(t.lastRound?.seats.length, 2, '两个人都有结算');
+  assert.equal(t.seats[0].roundDelta, 100, '18 对 17 赢一个注');
+  assert.equal(t.seats[1].roundDelta, -100, '16 对 17 输一个注');
+
+  t.nextRound();
+  assert.equal(t.phase, 'betting');
+  assert.equal(t.seats.length, 2, '下一轮座位数不变');
 });
 
 // ── 基本策略 ───────────────────────────────────────────

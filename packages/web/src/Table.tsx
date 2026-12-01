@@ -156,12 +156,14 @@ export function Table({ view, send, onExit }: Props): ReactElement {
     if (el) el.scrollTop = el.scrollHeight;
   }, [view.log.length]);
 
-  // 座位按 0..3 固定格子排，空位画成虚线框
+  // 座位按 0..maxSeats-1 固定格子排，空位画成虚线框。
+  // 单挑桌只有 2 格 —— 这时候把 4 个格子排出来会让桌子看起来"缺了两个人"。
   const slots = useMemo(() => {
     const bySeat = new Map<number, SeatView>();
     for (const s of view.seats) bySeat.set(s.seat, s);
-    return [0, 1, 2, 3].map((i) => bySeat.get(i) ?? null);
-  }, [view.seats]);
+    const n = Math.max(1, view.maxSeats || 4);
+    return Array.from({ length: n }, (_, i) => bySeat.get(i) ?? null);
+  }, [view.seats, view.maxSeats]);
 
   const myTotalBet = me?.bet ?? 0;
   const available = me ? me.chips + me.bet : 0;
@@ -198,12 +200,15 @@ export function Table({ view, send, onExit }: Props): ReactElement {
         <span>第 {view.round} 局</span>
         <span>·</span>
         <span>{PHASE_TEXT[view.phase]}</span>
+        {view.maxSeats === 2 && <span className="tag me">单挑</span>}
         <span className="grow" />
-        <span title="牌靴剩余张数">牌靴 {view.shoeLeft}</span>
-        {view.shoeChanged && <span className="tag">刚换靴</span>}
-        <button className="ghost" style={{ padding: '5px 12px' }} onClick={onExit}>
-          离开
-        </button>
+        <span className="topbar-right">
+          <span title="牌靴剩余张数">牌靴 {view.shoeLeft}</span>
+          {view.shoeChanged && <span className="tag">刚换靴</span>}
+          <button className="ghost" style={{ padding: '5px 12px' }} onClick={onExit}>
+            离开
+          </button>
+        </span>
       </div>
 
       {/* 庄家 */}
@@ -222,7 +227,7 @@ export function Table({ view, send, onExit }: Props): ReactElement {
       </div>
 
       {/* 座位 */}
-      <div className="seats">
+      <div className={`seats${slots.length === 2 ? ' duo' : ''}`}>
         {slots.map((s, i) => (
           <SeatBox key={i} s={s} me={s?.seat === view.you} turnSeat={view.turn?.seat ?? null} />
         ))}

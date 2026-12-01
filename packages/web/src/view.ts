@@ -81,6 +81,8 @@ export interface View {
   lastRound: RoundView | null;
   log: LogEntry[];
   emptySeats: number;
+  /** 这张桌子一共几个座位（2 = 单挑，4 = 标准） */
+  maxSeats: number;
   brokeSeats: number[];
   hostSeat: number;
   isHost: boolean;

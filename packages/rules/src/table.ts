@@ -31,7 +31,12 @@ import {
 
 export type Phase = 'waiting' | 'betting' | 'dealing' | 'insurance' | 'playing' | 'dealer' | 'settle';
 
+/** 标准桌的座位数（单挑桌是 2，见 TableOptions.maxSeats） */
 export const MAX_SEATS = 4;
+/** 单挑桌的座位数 */
+export const DUEL_SEATS = 2;
+/** 落座数允许的范围 */
+export const MIN_SEATS = 1;
 
 export interface HandState {
   cards: Card[];
@@ -91,6 +96,24 @@ export interface RoundSummary {
 export interface TableOptions {
   rules: GameRules;
   rng: () => number;
+  /**
+   * 桌上几个座位：标准桌 4，单挑桌 2。
+   *
+   * 刻意不放进 GameRules —— 座位数在开局后就固定了，而规则是房主随时能改的；
+   * 放进 rules 就意味着"改规则时座位数也可能变"，那排座位数组得跟着重建，
+   * 牌局中途一改整个状态就散了。它是建桌属性，不是房规。
+   */
+  maxSeats?: number;
+}
+
+/** 座位数夹到合法范围：至少 1 个能坐人的位子，最多标准桌 */
+export function clampSeats(v: unknown): number {
+  // null / undefined / 空串 是"没传"，不是"要 0 个座位" —— 走默认 4 座。
+  // Number(null) === 0、Number('') === 0，不拦住的话建桌参数一漏就变成 1 座。
+  if (v === null || v === undefined || v === '') return MAX_SEATS;
+  const n = Math.floor(Number(v));
+  if (!Number.isFinite(n)) return MAX_SEATS;
+  return Math.min(MAX_SEATS, Math.max(MIN_SEATS, n));
 }
 
 function freshHand(bet: number): HandState {
@@ -129,11 +152,13 @@ function freshSeat(i: number): SeatState {
 export class Table {
   readonly rules: GameRules;
   private readonly rng: () => number;
+  /** 这张桌子有几个座位（2 = 单挑，4 = 标准） */
+  readonly maxSeats: number;
   shoe: Shoe;
 
   phase: Phase = 'waiting';
   round = 0;
-  seats: SeatState[] = Array.from({ length: MAX_SEATS }, (_, i) => freshSeat(i));
+  seats: SeatState[];
   dealerCards: Card[] = [];
   /** 庄家暗牌是否还盖着（UI 用；安全上服务端不会把暗牌发给客户端） */
   holeHidden = false;
@@ -144,6 +169,8 @@ export class Table {
   constructor(opts: TableOptions) {
     this.rules = opts.rules;
     this.rng = opts.rng;
+    this.maxSeats = clampSeats(opts.maxSeats);
+    this.seats = Array.from({ length: this.maxSeats }, (_, i) => freshSeat(i));
     this.shoe = createShoe(this.rules.decks, this.rng);
   }
 

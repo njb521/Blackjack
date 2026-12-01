@@ -91,7 +91,10 @@ export default function App(): ReactElement {
     if (tok) sessionStorage.setItem(TOKEN_KEY, tok);
   }, [view]);
 
-  const enter = async (code: string, opts?: { aiFill?: boolean; rules?: unknown }): Promise<void> => {
+  const enter = async (
+    code: string,
+    opts?: { aiFill?: boolean; rules?: unknown; seats?: number },
+  ): Promise<void> => {
     setJoinErr('');
     setJoining(true);
     const c = new Conn();
@@ -99,7 +102,11 @@ export default function App(): ReactElement {
       // 空房号 = 开新房。不能用 joinOrCreate('')：filterBy(['code']) 会把所有空房号
       // 视作同一间，第二个人开桌就会挤进第一张桌子。
       if (code) await c.join({ code }, handlers());
-      else await c.create({ aiFill: opts?.aiFill === true, rules: opts?.rules }, handlers());
+      else
+        await c.create(
+          { aiFill: opts?.aiFill === true, rules: opts?.rules, seats: opts?.seats },
+          handlers(),
+        );
       conn.current = c;
     } catch (e) {
       const msg = (e as Error).message;
